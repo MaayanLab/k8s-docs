@@ -1,0 +1,8 @@
+.git
+.env
+Dockerfile
+.dockerignore
+**/__pycache__
+**/.venv
+**/node_modules
+**/_build
