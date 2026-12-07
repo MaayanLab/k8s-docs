@@ -18,7 +18,10 @@ and can subsequently access the cluster with `sshkube run kubectl ...`
 ```bash
 # install the sshkube chart
 #   users specified line-by-line in githubUsers will be able to authenticate against the cluster
-#   storage is used for ssh host keys persistence
+#   ssh host keys are generated once into the secret sshkube-hostkeys and preserved across upgrades
+#     (helm.sh/resource-policy: keep). back it up off-cluster to survive a cluster rebuild, and restore it
+#     *before* installing the chart to keep the same host keys:
+#     kubectl -n kube-system get secret sshkube-hostkeys -o yaml > sshkube-hostkeys.yaml
 #   ingress is used to forward ssl connections to the given domain to the ssh server
 
 kubectl apply -f - << EOF
@@ -32,13 +35,12 @@ spec:
   failurePolicy: reinstall
   repo: https://maayanlab.github.io/helm-charts
   chart: sshkube
+  version: 0.0.4
   valuesContent: |
     ingress:
       type: traefik
       domain: ssh.k8s.maayanlab.cloud
       certResolver: default
-    storage:
-      class: rclone-s3-k8s-maayanlab-cloud
     # TODO: include other users
     githubUsers: |
       u8sand
