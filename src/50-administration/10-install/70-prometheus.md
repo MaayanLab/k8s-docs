@@ -23,11 +23,23 @@ spec:
         storageSpec:
           volumeClaimTemplate:
             spec:
-              storageClassName: ceph-block-no-replicas
+              storageClassName: ceph-block-reduced-redundancy
               accessModes: ["ReadWriteOnce"]
               resources:
                 requests:
                   storage: 50Gi
+    # traefik (hostNetwork) uses :9100 for metrics on ingress nodes
+    prometheus-node-exporter:
+      service:
+        port: 9101
+        targetPort: 9101
+    # k3s embeds these in the k3s binary; the chart's default scrape targets don't exist
+    kubeScheduler:
+      enabled: false
+    kubeControllerManager:
+      enabled: false
+    kubeProxy:
+      enabled: false
 EOF
 ```
 
