@@ -34,6 +34,11 @@ spec:
       fsGroupChangePolicy: "OnRootMismatch"
     nodeSelector:
       ingress: "true"
+    # hostNetwork on a single ingress node: old & new pods can't coexist (host ports),
+    #  so RollingUpdate with maxSurge deadlocks. Recreate stops the old pod first.
+    updateStrategy:
+      type: Recreate
+      rollingUpdate: null
 ---
 apiVersion: traefik.io/v1alpha1
 kind: TLSOption
