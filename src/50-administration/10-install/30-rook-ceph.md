@@ -93,6 +93,23 @@ spec:
       storage:
         useAllNodes: true
         useAllDevices: true
+      cephVersion:
+        # patched image fixing an upstream rook-ceph bug -- must be kept
+        image: docker.io/maayanlab/ceph@sha256:885175e6a653c866b8c931a053d0d56ef3cd65e29e3f6ec1a556cc814852f6ad
+      security:
+        cephx:
+          allowedCiphers:
+            - aes256k
+          daemon:
+            keyRotationPolicy: KeyGeneration
+            keyGeneration: 2
+          csi:
+            keyRotationPolicy: KeyGeneration
+            keyGeneration: 1
+          rbdMirrorPeer:
+            keyRotationPolicy: KeyGeneration
+            keyGeneration: 2
+            keyType: aes256k
     cephBlockPools:
     - name: ceph-blockpool
       spec:
@@ -122,19 +139,23 @@ spec:
           csi.storage.k8s.io/node-stage-secret-name: rook-csi-rbd-node
           csi.storage.k8s.io/node-stage-secret-namespace: rook-ceph
           csi.storage.k8s.io/fstype: ext4
+    # NOTE: despite the name, this pool keeps 2 copies (size 2, min_size 1).
+    #  It was size 1 until 2026-10-22; data written then had no redundancy.
+    #  The name is kept because existing PVs reference it.
     - name: ceph-blockpool-no-replicas
       spec:
         failureDomain: host
         replicated:
-          size: 1
-          requireSafeReplicaSize: false
+          size: 2
+          requireSafeReplicaSize: true
         #enableRBDStats: true
       storageClass:
         enabled: true
+        # legacy name -- prefer ceph-block-reduced-redundancy (same pool, see below)
         name: ceph-block-no-replicas
         annotations: {}
         labels: {}
-        isDefault: true
+        isDefault: false
         reclaimPolicy: Delete
         allowVolumeExpansion: true
         volumeBindingMode: "Immediate"
@@ -194,6 +215,46 @@ spec:
         enabled: false
       route:
         enabled: false
+EOF
+```
+
+### Storage classes
+
+| StorageClass | Pool | Copies | Notes |
+|---|---|---|---|
+| `ceph-block` | `ceph-blockpool` | 3 | important data |
+| `ceph-block-reduced-redundancy` (default) | `ceph-blockpool-no-replicas` | 2 | survives one host loss |
+| `ceph-block-no-replicas` | `ceph-blockpool-no-replicas` | 2 | legacy name for the same pool |
+
+The rook chart only creates one StorageClass per pool, so the default
+`ceph-block-reduced-redundancy` class is applied separately:
+
+```bash
+kubectl apply -f - << EOF
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ceph-block-reduced-redundancy
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: rook-ceph.rbd.csi.ceph.com
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+volumeBindingMode: Immediate
+parameters:
+  clusterID: rook-ceph
+  pool: ceph-blockpool-no-replicas
+  imageFormat: "2"
+  imageFeatures: layering
+  csi.storage.k8s.io/provisioner-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/provisioner-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-expand-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/controller-expand-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-publish-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/controller-publish-secret-namespace: rook-ceph
+  csi.storage.k8s.io/node-stage-secret-name: rook-csi-rbd-node
+  csi.storage.k8s.io/node-stage-secret-namespace: rook-ceph
+  csi.storage.k8s.io/fstype: ext4
 EOF
 ```
 
